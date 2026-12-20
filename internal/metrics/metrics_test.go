@@ -120,6 +120,19 @@ func TestRecordIndexerProgressSetsLag(t *testing.T) {
 	}
 }
 
+func TestRecordDatabasePoolStats(t *testing.T) {
+	RecordDatabasePoolStats(3, 4)
+	body := scrape(t, mustServer(t))
+	for _, want := range []string{
+		"tuitio_db_pool_acquired_connections 3",
+		"tuitio_db_pool_max_connections 4",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("expected %q, got:\n%s", want, body)
+		}
+	}
+}
+
 // mustServer builds a standalone /metrics server for direct scrape tests.
 func mustServer(t *testing.T) *httptest.Server {
 	t.Helper()

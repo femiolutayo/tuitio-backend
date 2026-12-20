@@ -40,6 +40,14 @@ var (
 		Help:    "API request latency in seconds, labelled by method and status code.",
 		Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1},
 	}, []string{"method", "code"})
+	dbPoolAcquired = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_acquired_connections",
+		Help: "Number of database connections currently acquired from the pool.",
+	})
+	dbPoolMax = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "tuitio_db_pool_max_connections",
+		Help: "Maximum number of database connections available in the pool.",
+	})
 )
 
 func init() {
@@ -49,7 +57,16 @@ func init() {
 		httpInFlight,
 		httpRequestsTotal,
 		httpRequestDuration,
+		dbPoolAcquired,
+		dbPoolMax,
 	)
+}
+
+// RecordDatabasePoolStats records the number of acquired and maximum pool
+// connections so sustained pool saturation can be alerted on.
+func RecordDatabasePoolStats(acquired, maximum int32) {
+	dbPoolAcquired.Set(float64(acquired))
+	dbPoolMax.Set(float64(maximum))
 }
 
 // SetIndexerLag records how far the indexer is behind. A negative lag (the

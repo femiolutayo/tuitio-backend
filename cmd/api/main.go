@@ -17,6 +17,7 @@ import (
 	"github.com/tetedu/tuitio-backend/internal/config"
 	"github.com/tetedu/tuitio-backend/internal/indexer"
 	"github.com/tetedu/tuitio-backend/internal/log"
+	"github.com/tetedu/tuitio-backend/internal/metrics"
 	"github.com/tetedu/tuitio-backend/internal/reconcile"
 	"github.com/tetedu/tuitio-backend/internal/rpc"
 	"github.com/tetedu/tuitio-backend/internal/store"
@@ -46,6 +47,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
+	go monitorDatabasePool(ctx, st)
 
 	client := rpc.New(cfg.RpcURL)
 	ix := indexer.New(client, st,
@@ -122,4 +124,23 @@ func main() {
 		slog.Default().Error("api shutdown", "error", err)
 	}
 	os.Exit(0)
+}
+
+func monitorDatabasePool(ctx context.Context, st *store.Store) {
+	record := func() {
+		acquired, maximum := st.ConnectionPoolStats()
+		metrics.RecordDatabasePoolStats(acquired, maximum)
+	}
+	record()
+
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			record()
+		}
+	}
 }

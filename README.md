@@ -145,13 +145,23 @@ the indexer may go without advancing before `/readyz` reports not-ready,
 default 120), `DB_CONNECT_MAX_WAIT_SECONDS` (how long to retry the initial
 database connection on boot before exiting, so a database that is still waking
 or was just recreated does not crash-loop the service; default 60, 0 to fail
-fast).
+fast), `LOG_FORMAT` (JSON by default; set to `text` for human-readable output),
+and `LOG_LEVEL` (`debug`, `info`, `warn`, or `error`; defaults to `info`).
 
 ## Deployment
 
 A Render blueprint is included ([render.yaml](render.yaml)): web service from
 the Dockerfile plus a co-located Postgres, wired with the internal connection
 string.
+
+Prometheus alert rules and Grafana Cloud/PagerDuty notification setup are
+documented in [Monitoring and alerts](docs/monitoring.md).
+
+Structured log fields, request/event correlation, and Datadog, Loki, and
+CloudWatch query examples are documented in [Logging](docs/logging.md).
+
+For the one-click Render rollback workflow, required GitHub settings, and
+dashboard rollback steps, see [Deployment rollback](docs/rollback.md).
 
 The demo runs on Render's free tier, which spins the service down after about
 15 minutes of inactivity, so the first request afterwards pays a cold start. A
