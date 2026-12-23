@@ -17,6 +17,7 @@ import (
 	"github.com/tetedu/tuitio-backend/internal/config"
 	"github.com/tetedu/tuitio-backend/internal/indexer"
 	"github.com/tetedu/tuitio-backend/internal/log"
+	"github.com/tetedu/tuitio-backend/internal/metrics"
 	"github.com/tetedu/tuitio-backend/internal/reconcile"
 	"github.com/tetedu/tuitio-backend/internal/rpc"
 	"github.com/tetedu/tuitio-backend/internal/store"
@@ -46,6 +47,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
+	go monitorDatabasePool(ctx, st)
 
 	client := rpc.New(cfg.RpcURL)
 	ix := indexer.New(client, st,
@@ -98,14 +100,21 @@ func main() {
 
 	go ix.Run(ctx)
 
+	// Deliver queued subscription notifications to webhook subscribers. SSE
+	// notifications are delivered by GET /api/subscriptions/stream.
+	go notify.NewDispatcher(st).Run(ctx)
+
 	srv := &http.Server{
 		Addr: net.JoinHostPort(cfg.Host, cfg.Port),
-		Handler: api.New(st).
+		Handler: api.NewHandler(api.New(st).
 			SetActivityBroker(broker).
-			WithReadinessMaxStale(time.Duration(cfg.ReadinessMaxStaleSeconds)*time.Second).
-			RoutesWithCORS(cfg.AllowedOrigins, cfg.CacheMaxAge),
+			WithReadinessMaxStale(time.Duration(cfg.ReadinessMaxStaleSeconds)*time.Second),
+			cfg.AllowedOrigins, cfg.CacheMaxAge),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+	// Dropping SSE clients here (rather than waiting for the shutdown timeout
+	// to kill their connections) lets them see a clean stream end.
+	srv.RegisterOnShutdown(broker.Close)
 
 	go func() {
 		slog.Default().Info("api listening", "port", cfg.Port)
@@ -122,4 +131,23 @@ func main() {
 		slog.Default().Error("api shutdown", "error", err)
 	}
 	os.Exit(0)
+}
+
+func monitorDatabasePool(ctx context.Context, st *store.Store) {
+	record := func() {
+		acquired, maximum := st.ConnectionPoolStats()
+		metrics.RecordDatabasePoolStats(acquired, maximum)
+	}
+	record()
+
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			record()
+		}
+	}
 }

@@ -234,6 +234,7 @@ func decodeEvent(ev rpc.Event) (any, error) {
 		return store.UpsertTerm{
 			GrantID: int64(d.GrantID), TermIndex: int(d.TermIndex), Status: "attested",
 			AttestedAt: int64(d.AttestedAt), ReleaseAfter: int64(d.ReleaseAfter),
+			Institution: d.Institution,
 		}, nil
 	case TermReleased:
 		return store.Composite{
@@ -317,6 +318,12 @@ func (ix *Indexer) recordActivity(ctx context.Context, events []rpc.Event) {
 			slog.Default().ErrorContext(ctx, "indexer record activity", "ledger", ev.Ledger, "error", err)
 			return
 		}
+		slog.Default().DebugContext(ctx, "indexer event recorded",
+			"ledger", ev.Ledger,
+			"tx_hash", ev.TxHash,
+			"contract", ev.ContractID,
+			"event", name,
+		)
 		if ix.broker != nil {
 			if raw, mErr := json.Marshal(decoded); mErr == nil {
 				ix.broker.Publish(activity.Event{
